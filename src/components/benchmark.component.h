@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "SequenceRecord.h"
+#include "sequenceRecord.component.h"
 
 struct TrialResult {
     std::size_t inputSize;

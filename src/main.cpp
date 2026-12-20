@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "Benchmark.h"
-#include "BinarySearch.h"
-#include "DataLoader.h"
+#include "benchmark.component.h"
+#include "binarySearch.components.h"
+#include "seedLoader.component.h"
 
 namespace {
 

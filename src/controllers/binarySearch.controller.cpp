@@ -1,4 +1,4 @@
-#include "BinarySearch.h"
+#include "binarySearch.components.h"
 
 std::size_t lowerBoundIterative(const std::vector<SequenceRecord>& records,
                                 std::size_t target) {

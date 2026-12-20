@@ -1,4 +1,4 @@
-#include "Benchmark.h"
+#include "benchmark.component.h"
 
 #include <algorithm>
 #include <chrono>
@@ -8,8 +8,8 @@
 #include <random>
 #include <unordered_set>
 
-#include "BinarySearch.h"
-#include "DataLoader.h"
+#include "binarySearch.components.h"
+#include "seedLoader.component.h"
 
 namespace {
 
