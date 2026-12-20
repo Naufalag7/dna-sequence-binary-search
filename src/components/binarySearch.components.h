@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "SequenceRecord.h"
+#include "sequenceRecord.component.h"
 
 // Both functions expect `records` to be sorted by length (ascending).
 // They return the lower bound: the index of the first record whose length is

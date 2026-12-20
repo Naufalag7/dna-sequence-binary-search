@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "SequenceRecord.h"
+#include "sequenceRecord.component.h"
 
 // What happened while reading one dataset file.
 struct LoadReport {
