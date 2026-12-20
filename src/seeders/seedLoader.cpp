@@ -5,9 +5,8 @@
 #include <cstring>
 #include <cctype>
 
-static const int kMaxLine = 100000;   // longest line we accept (in characters)
+static const int kMaxLine = 100000;
 
-// Removes trailing '\n' and '\r' (Windows line endings).
 static void stripLineEnd(char* line) {
     int len = (int)strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
@@ -15,7 +14,7 @@ static void stripLineEnd(char* line) {
     }
 }
 
-// 0 = end of file, 1 = line read, 2 = line was longer than the buffer (skipped)
+
 static int readLine(FILE* f, char* buf, int size) {
     if (!fgets(buf, size, f)) {
         return 0;
@@ -23,14 +22,13 @@ static int readLine(FILE* f, char* buf, int size) {
     int len = (int)strlen(buf);
     if (len == size - 1 && buf[len - 1] != '\n') {
         int c;
-        while ((c = fgetc(f)) != '\n' && c != EOF) {}   // throw away the rest
+        while ((c = fgetc(f)) != '\n' && c != EOF) {}
         return 2;
     }
     stripLineEnd(buf);
     return 1;
 }
 
-// DNA letters, including the IUPAC ambiguity codes such as N.
 static bool isNucleotideText(const char* s) {
     const char* allowed = "ACGTNRYSWKMBDHV";
     for (int i = 0; s[i] != '\0'; i++) {
@@ -42,7 +40,6 @@ static bool isNucleotideText(const char* s) {
     return true;
 }
 
-// Whole non-negative number with at most 9 digits (fits in an int).
 static bool parseClass(const char* s, int& value) {
     int len = (int)strlen(s);
     if (len == 0 || len > 9) {
@@ -75,8 +72,8 @@ int countDataLines(const char* path) {
         last = (unsigned char)block[got - 1];
     }
     fclose(f);
-    if (last != '\n') lines++;          // last line has no newline
-    return lines > 0 ? lines - 1 : 0;   // minus the header
+    if (last != '\n') lines++;
+    return lines > 0 ? lines - 1 : 0;
 }
 
 LoadReport loadFile(const char* path, const char* species,
@@ -91,12 +88,12 @@ LoadReport loadFile(const char* path, const char* species,
     static char line[kMaxLine];
     if (readLine(in, line, kMaxLine) != 1) {
         fclose(in);
-        return report;                  // empty file: no header
+        return report;
     }
     const char* header = line;
     if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB &&
         (unsigned char)line[2] == 0xBF) {
-        header = line + 3;              // UTF-8 byte order mark added by some editors
+        header = line + 3;
     }
     if (strcmp(header, "sequence\tclass") != 0) {
         fclose(in);
@@ -112,7 +109,7 @@ LoadReport loadFile(const char* path, const char* species,
         char* tab = strchr(line, '\t');
         if (!tab) { report.skippedNoTab++; continue; }
         if (strchr(tab + 1, '\t')) { report.skippedTooManyColumns++; continue; }
-        *tab = '\0';                    // line = sequence, tab + 1 = class
+        *tab = '\0';
         const char* sequence = line;
         const char* classText = tab + 1;
 
@@ -140,11 +137,10 @@ LoadReport loadFile(const char* path, const char* species,
     return report;
 }
 
-// ---- stable merge sort by length (our own, O(n log n)) ----
 static void mergeParts(SequenceRecord a[], SequenceRecord tmp[], int low, int mid, int high) {
     int i = low, j = mid + 1, k = low;
     while (i <= mid && j <= high) {
-        if (a[i].length <= a[j].length) tmp[k++] = a[i++];   // <= keeps equal lengths in order
+        if (a[i].length <= a[j].length) tmp[k++] = a[i++];
         else                            tmp[k++] = a[j++];
     }
     while (i <= mid)  tmp[k++] = a[i++];
@@ -176,7 +172,7 @@ bool parsePositiveNumber(const char* text, int& value) {
     int digits = 0;
     while (text[i] >= '0' && text[i] <= '9') {
         int digit = text[i] - '0';
-        if (result > (INT_MAX - digit) / 10) return false;   // too large to store
+        if (result > (INT_MAX - digit) / 10) return false;
         result = result * 10 + digit;
         digits++;
         i++;
