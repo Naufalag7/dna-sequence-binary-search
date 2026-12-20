@@ -1,46 +1,40 @@
 #include "binarySearch.components.h"
 
-std::size_t lowerBoundIterative(const std::vector<SequenceRecord>& records,
-                                std::size_t target) {
-    // Half-open interval [left, right): left is included, right is not.
-    std::size_t left = 0;
-    std::size_t right = records.size();
+int lowerBoundIterative(SequenceRecord records[], int n, int target) {
+    int left = 0;
+    int right = n;
 
     while (left < right) {
-        const std::size_t mid = left + (right - left) / 2;  // cannot overflow
+        int mid = left + (right - left) / 2;
         if (records[mid].length < target) {
-            left = mid + 1;  // mid and everything before it is too short
+            left = mid + 1;
         } else {
-            right = mid;     // mid may be the first match, keep it as the limit
+            right = mid;
         }
     }
-    return left;  // left == right here
+    return left;
 }
 
-// Recursive helper: searches only inside [left, right).
-static std::size_t lowerBoundRange(const std::vector<SequenceRecord>& records,
-                                   std::size_t target,
-                                   std::size_t left, std::size_t right) {
+int lowerBoundRange(SequenceRecord records[], int target, int left, int right) {
     if (left >= right) {
-        return left;  // base case: the interval is empty
+        return left;
     }
-    const std::size_t mid = left + (right - left) / 2;
+    int mid = left + (right - left) / 2;
     if (records[mid].length < target) {
         return lowerBoundRange(records, target, mid + 1, right);
     }
     return lowerBoundRange(records, target, left, mid);
 }
 
-std::size_t lowerBoundRecursive(const std::vector<SequenceRecord>& records,
-                                std::size_t target) {
-    return lowerBoundRange(records, target, 0, records.size());
+int lowerBoundRecursive(SequenceRecord records[], int n, int target) {
+    return lowerBoundRange(records, target, 0, n);
 }
 
-std::size_t countMatches(const std::vector<SequenceRecord>& records,
-                         std::size_t first, std::size_t target) {
-    std::size_t i = first;
-    while (i < records.size() && records[i].length == target) {
-        ++i;
+
+int countMatches(SequenceRecord records[], int n, int first, int target) {
+    int i = first;
+    while (i < n && records[i].length == target) {
+        i++;
     }
     return i - first;
 }
