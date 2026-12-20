@@ -1,225 +1,258 @@
 #include "benchmark.component.h"
 
-#include <algorithm>
 #include <chrono>
-#include <fstream>
-#include <iomanip>
-#include <iostream>
-#include <random>
-#include <unordered_set>
+#include <cstdio>
 
-#include "binarySearch.components.h"
+#include "binarySearch.component.h"
 #include "seedLoader.component.h"
 
-namespace {
+static const unsigned int kSeed = 20261216;
+static const int kQueryCount = 100000;
+static const int kWarmUps = 3;
 
-const std::uint32_t kSeed = 20261216;     // same seed -> same subsets and queries
-const std::size_t kQueryCount = 100000;   // searches in one timed batch
-const int kTrials = 31;                   // odd, so the median is a real trial
-const int kWarmUps = 3;                   // untimed batches before measuring
+typedef int (*SearchFunction)(SequenceRecord[], int, int);
 
-using SearchFunction = std::size_t (*)(const std::vector<SequenceRecord>&, std::size_t);
+static unsigned int rngState = kSeed;
 
-// A number in [0, bound). std::shuffle and std::uniform_int_distribution differ
-// between compilers, so we use the generator directly to stay reproducible.
-std::size_t randomBelow(std::mt19937& rng, std::size_t bound) {
-    return static_cast<std::size_t>(rng() % bound);
+static unsigned int nextRandom() {
+    rngState ^= rngState << 13;
+    rngState ^= rngState >> 17;
+    rngState ^= rngState << 5;
+    return rngState;
 }
 
-// Fisher-Yates shuffle.
-template <typename T>
-void shuffleItems(std::vector<T>& items, std::mt19937& rng) {
-    for (std::size_t i = items.size(); i > 1; --i) {
-        std::swap(items[i - 1], items[randomBelow(rng, i)]);
+static int randomBelow(int bound) {
+    return (int)(nextRandom() % (unsigned int)bound);
+}
+
+static void shuffleInts(int items[], int n) {
+    for (int i = n; i > 1; i--) {
+        int j = randomBelow(i);
+        int tmp = items[i - 1];
+        items[i - 1] = items[j];
+        items[j] = tmp;
     }
 }
 
-// Half of the queries are lengths that exist in the subset, half are lengths
-// that do not. Both kinds are spread like the data itself.
-std::vector<std::size_t> makeQueries(const std::vector<SequenceRecord>& subset,
-                                     std::mt19937& rng) {
-    std::unordered_set<std::size_t> present;
-    for (const SequenceRecord& r : subset) {
-        present.insert(r.length);
-    }
+static bool isPresent(bool present[], int maxLength, int length) {
+    return length >= 0 && length <= maxLength && present[length];
+}
 
-    std::vector<std::size_t> queries;
-    queries.reserve(kQueryCount);
-    for (std::size_t i = 0; i < kQueryCount; ++i) {
-        std::size_t length = subset[randomBelow(rng, subset.size())].length;
+static int makeQueries(SequenceRecord subset[], int m, int queries[]) {
+    int maxLength = subset[m - 1].length;
+    bool* present = new bool[maxLength + 1];
+    for (int i = 0; i <= maxLength; i++) present[i] = false;
+    for (int i = 0; i < m; i++) present[subset[i].length] = true;
+
+    for (int i = 0; i < kQueryCount; i++) {
+        int length = subset[randomBelow(m)].length;
         if (i % 2 == 1) {
-            // Unsuccessful query: step away until the length is not in the subset.
-            const bool upward = (rng() % 2 == 0);
-            while (present.count(length) != 0) {
+            bool upward = (nextRandom() % 2 == 0);
+            while (isPresent(present, maxLength, length)) {
                 if (upward) {
-                    ++length;
+                    length++;
                 } else if (length > 1) {
-                    --length;
+                    length--;
                 } else {
-                    length = subset.back().length + 1;  // nothing free below
+                    length = maxLength + 1;
                 }
             }
         }
-        queries.push_back(length);
+        queries[i] = length;
     }
-    shuffleItems(queries, rng);  // no predictable hit/miss pattern
-    return queries;
+    shuffleInts(queries, kQueryCount);
+
+    int hits = 0;
+    for (int i = 0; i < kQueryCount; i++) {
+        if (isPresent(present, maxLength, queries[i])) hits++;
+    }
+    delete[] present;
+    return hits;
 }
 
-// Runs every query once. Only this loop is timed.
-std::int64_t timeBatch(SearchFunction search,
-                       const std::vector<SequenceRecord>& subset,
-                       const std::vector<std::size_t>& queries,
-                       std::uint64_t& checksum) {
-    std::uint64_t sum = 0;
-    const auto start = std::chrono::steady_clock::now();
-    for (std::size_t target : queries) {
-        sum += search(subset, target);
+static long long timeBatch(SearchFunction search, SequenceRecord subset[], int m,
+                           int queries[], unsigned long long& checksum) {
+    unsigned long long sum = 0;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    for (int i = 0; i < kQueryCount; i++) {
+        sum += search(subset, m, queries[i]);
     }
-    const auto stop = std::chrono::steady_clock::now();
-    checksum = sum;  // using the results stops the compiler removing the searches
+    std::chrono::steady_clock::time_point stop = std::chrono::steady_clock::now();
+    checksum = sum;
     return std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
 }
 
-double median(std::vector<double> values) {
-    std::sort(values.begin(), values.end());
-    const std::size_t n = values.size();
+static double median(double values[], int n) {
+    for (int i = 1; i < n; i++) {
+        double key = values[i];
+        int j = i - 1;
+        while (j >= 0 && values[j] > key) {
+            values[j + 1] = values[j];
+            j--;
+        }
+        values[j + 1] = key;
+    }
     return n % 2 == 1 ? values[n / 2] : (values[n / 2 - 1] + values[n / 2]) / 2.0;
 }
 
-std::vector<std::size_t> inputSizes(std::size_t available) {
-    std::vector<std::size_t> sizes;
-    for (std::size_t n : {1, 10, 20, 50, 100, 200, 500, 1000, 2000, 4000}) {
-        if (n < available) {
-            sizes.push_back(n);
-        }
+static int inputSizes(int available, int sizes[]) {
+    int fixed[] = {1, 10, 20, 50, 100, 200, 500, 1000, 2000, 4000};
+    int count = 0;
+    for (int i = 0; i < 10; i++) {
+        if (fixed[i] < available) sizes[count++] = fixed[i];
     }
-    sizes.push_back(available);  // the full dataset
-    return sizes;
+    sizes[count++] = available;
+    return count;
 }
 
-}  // namespace
+static bool benchmarkOneSize(SequenceRecord subset[], int m, int queries[],
+                             BenchmarkResult& result, char* error, int errorSize) {
+    int hits = makeQueries(subset, m, queries);
 
-bool runBenchmark(const std::vector<SequenceRecord>& records,
-                  BenchmarkResult& result, std::string& error) {
-    result = BenchmarkResult();
-    if (records.empty()) {
-        error = "No records loaded.";
-        return false;
+    unsigned long long expected = 0;
+    for (int i = 0; i < kQueryCount; i++) {
+        int a = lowerBoundIterative(subset, m, queries[i]);
+        if (a != lowerBoundRecursive(subset, m, queries[i])) {
+            snprintf(error, errorSize, "Iterative and recursive results differ.");
+            return false;
+        }
+        expected += a;
     }
 
-    // One fixed-seed order of the dataset. The subset of size n is its first n
-    // entries, so each size is a random sample that contains the smaller ones.
-    std::mt19937 rng(kSeed);
-    std::vector<std::size_t> order(records.size());
-    for (std::size_t i = 0; i < order.size(); ++i) {
-        order[i] = i;
+    unsigned long long checksum = 0;
+    for (int w = 0; w < kWarmUps; w++) {
+        timeBatch(lowerBoundIterative, subset, m, queries, checksum);
+        timeBatch(lowerBoundRecursive, subset, m, queries, checksum);
     }
-    // Sort by id first so the result does not depend on the current order.
-    std::vector<const SequenceRecord*> byId;
-    for (const SequenceRecord& r : records) {
-        byId.push_back(&r);
-    }
-    std::sort(byId.begin(), byId.end(),
-              [](const SequenceRecord* a, const SequenceRecord* b) { return a->id < b->id; });
-    shuffleItems(order, rng);
 
-    for (std::size_t n : inputSizes(records.size())) {
-        // Everything here happens before timing: build, sort, make queries.
-        std::vector<SequenceRecord> subset;
-        subset.reserve(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            subset.push_back(*byId[order[i]]);
-        }
-        sortByLength(subset);
-        const std::vector<std::size_t> queries = makeQueries(subset, rng);
-
-        std::unordered_set<std::size_t> present;
-        for (const SequenceRecord& r : subset) {
-            present.insert(r.length);
-        }
-        std::size_t hits = 0;
-        for (std::size_t q : queries) {
-            hits += present.count(q);
-        }
-
-        // Both versions must return the same index for every query.
-        std::uint64_t expected = 0;
-        for (std::size_t q : queries) {
-            const std::size_t a = lowerBoundIterative(subset, q);
-            if (a != lowerBoundRecursive(subset, q)) {
-                error = "Iterative and recursive results differ.";
+    double iterativeTimes[kTrialsPerSize];
+    double recursiveTimes[kTrialsPerSize];
+    for (int trial = 1; trial <= kTrialsPerSize; trial++) {
+        for (int turn = 0; turn < 2; turn++) {
+            bool iterative = ((trial % 2 == 1) == (turn == 0));
+            long long ns = timeBatch(iterative ? lowerBoundIterative : lowerBoundRecursive,
+                                     subset, m, queries, checksum);
+            if (checksum != expected) {
+                snprintf(error, errorSize, "Checksum mismatch during timing.");
                 return false;
             }
-            expected += a;
-        }
+            double perQuery = (double)ns / kQueryCount;
+            if (iterative) iterativeTimes[trial - 1] = perQuery;
+            else           recursiveTimes[trial - 1] = perQuery;
 
-        std::uint64_t checksum = 0;
-        for (int w = 0; w < kWarmUps; ++w) {
-            timeBatch(lowerBoundIterative, subset, queries, checksum);
-            timeBatch(lowerBoundRecursive, subset, queries, checksum);
+            TrialResult& t = result.trials[result.trialCount++];
+            t.inputSize = m;
+            t.algorithm = iterative ? "iterative" : "recursive";
+            t.trial = trial;
+            t.queryCount = kQueryCount;
+            t.successfulQueries = hits;
+            t.unsuccessfulQueries = kQueryCount - hits;
+            t.totalNanoseconds = ns;
+            t.nanosecondsPerQuery = perQuery;
+            t.checksum = checksum;
         }
-
-        std::vector<double> iterativeTimes;
-        std::vector<double> recursiveTimes;
-        for (int trial = 1; trial <= kTrials; ++trial) {
-            for (int turn = 0; turn < 2; ++turn) {
-                // Odd trials run iterative first, even trials recursive first.
-                const bool iterative = ((trial % 2 == 1) == (turn == 0));
-                const std::int64_t ns = timeBatch(
-                    iterative ? lowerBoundIterative : lowerBoundRecursive,
-                    subset, queries, checksum);
-                if (checksum != expected) {
-                    error = "Checksum mismatch during timing.";
-                    return false;
-                }
-                const double perQuery = static_cast<double>(ns) / kQueryCount;
-                (iterative ? iterativeTimes : recursiveTimes).push_back(perQuery);
-                result.trials.push_back({n, iterative ? "iterative" : "recursive", trial,
-                                         kQueryCount, hits, kQueryCount - hits,
-                                         ns, perQuery, checksum});
-            }
-        }
-        result.summary.push_back({n, median(iterativeTimes), median(recursiveTimes)});
-        std::cout << "  finished n = " << n << '\n';  // outside the timed section
     }
+
+    SummaryRow& row = result.summary[result.summaryCount++];
+    row.inputSize = m;
+    row.iterativeMedianNs = median(iterativeTimes, kTrialsPerSize);
+    row.recursiveMedianNs = median(recursiveTimes, kTrialsPerSize);
+    printf("  finished n = %d\n", m);   // outside the timed section
     return true;
 }
 
-bool exportBenchmark(const BenchmarkResult& result, const std::string& folder,
-                     std::string& error) {
-    if (result.summary.empty()) {
-        error = "There are no benchmark results yet. Run the benchmark first.";
-        return false;
-    }
-    std::ofstream summary(folder + "/benchmark_results.csv");
-    std::ofstream raw(folder + "/benchmark_raw.csv");
-    if (!summary || !raw) {
-        error = "Cannot write into folder '" + folder + "'. Does it exist?";
+bool runBenchmark(SequenceRecord records[], int n, BenchmarkResult& result,
+                  char* error, int errorSize) {
+    result.trialCount = 0;
+    result.summaryCount = 0;
+    if (n <= 0) {
+        snprintf(error, errorSize, "No records loaded.");
         return false;
     }
 
-    summary << "input_size,iterative_median_ns,recursive_median_ns\n"
-            << std::fixed << std::setprecision(3);
-    for (const SummaryRow& row : result.summary) {
-        summary << row.inputSize << ',' << row.iterativeMedianNs << ','
-                << row.recursiveMedianNs << '\n';
+    int maxId = 0;
+    for (int i = 0; i < n; i++) {
+        if (records[i].id > maxId) maxId = records[i].id;
+    }
+    int* indexOfId = new int[maxId + 1];
+    for (int id = 0; id <= maxId; id++) indexOfId[id] = -1;
+    for (int i = 0; i < n; i++) indexOfId[records[i].id] = i;
+
+    int* order = new int[n];
+    int found = 0;
+    for (int id = 0; id <= maxId; id++) {
+        if (indexOfId[id] >= 0) order[found++] = indexOfId[id];
+    }
+    delete[] indexOfId;
+    if (found != n) {
+        delete[] order;
+        snprintf(error, errorSize, "Record ids must be unique.");
+        return false;
     }
 
-    raw << "input_size,algorithm,trial,query_count,successful_queries,"
-           "unsuccessful_queries,total_ns,ns_per_query,checksum\n"
-        << std::fixed << std::setprecision(3);
-    for (const TrialResult& t : result.trials) {
-        raw << t.inputSize << ',' << t.algorithm << ',' << t.trial << ','
-            << t.queryCount << ',' << t.successfulQueries << ','
-            << t.unsuccessfulQueries << ',' << t.totalNanoseconds << ','
-            << t.nanosecondsPerQuery << ',' << t.checksum << '\n';
+    rngState = kSeed;
+    shuffleInts(order, n);
+
+    SequenceRecord* subset = new SequenceRecord[n];
+    int* queries = new int[kQueryCount];
+    int sizes[kMaxInputSizes];
+    int sizeCount = inputSizes(n, sizes);
+
+    bool ok = true;
+    for (int s = 0; s < sizeCount && ok; s++) {
+        int m = sizes[s];
+        for (int i = 0; i < m; i++) subset[i] = records[order[i]];
+        sortByLength(subset, m);
+        ok = benchmarkOneSize(subset, m, queries, result, error, errorSize);
     }
 
-    summary.flush();
-    raw.flush();
+    delete[] queries;
+    delete[] subset;
+    delete[] order;
+    return ok;
+}
+
+bool exportBenchmark(BenchmarkResult& result, const char* folder,
+                     char* error, int errorSize) {
+    if (result.summaryCount == 0) {
+        snprintf(error, errorSize, "There are no benchmark results yet. Run the benchmark first.");
+        return false;
+    }
+    char summaryPath[512];
+    char rawPath[512];
+    snprintf(summaryPath, sizeof(summaryPath), "%s/benchmark_results.csv", folder);
+    snprintf(rawPath, sizeof(rawPath), "%s/benchmark_raw.csv", folder);
+
+    FILE* summary = fopen(summaryPath, "w");
+    FILE* raw = fopen(rawPath, "w");
     if (!summary || !raw) {
-        error = "Writing the CSV files failed.";
+        if (summary) fclose(summary);
+        if (raw) fclose(raw);
+        snprintf(error, errorSize, "Cannot write into folder '%s'. Does it exist?", folder);
+        return false;
+    }
+
+    fprintf(summary, "input_size,iterative_median_ns,recursive_median_ns\n");
+    for (int i = 0; i < result.summaryCount; i++) {
+        SummaryRow& row = result.summary[i];
+        fprintf(summary, "%d,%.3f,%.3f\n", row.inputSize, row.iterativeMedianNs,
+                row.recursiveMedianNs);
+    }
+
+    fprintf(raw, "input_size,algorithm,trial,query_count,successful_queries,"
+                 "unsuccessful_queries,total_ns,ns_per_query,checksum\n");
+    for (int i = 0; i < result.trialCount; i++) {
+        TrialResult& t = result.trials[i];
+        fprintf(raw, "%d,%s,%d,%d,%d,%d,%lld,%.3f,%llu\n", t.inputSize, t.algorithm,
+                t.trial, t.queryCount, t.successfulQueries, t.unsuccessfulQueries,
+                t.totalNanoseconds, t.nanosecondsPerQuery, t.checksum);
+    }
+
+    bool failed = ferror(summary) || ferror(raw);
+    failed = (fclose(summary) != 0) || failed;
+    failed = (fclose(raw) != 0) || failed;
+    if (failed) {
+        snprintf(error, errorSize, "Writing the CSV files failed.");
         return false;
     }
     return true;
