@@ -1,43 +1,39 @@
-#ifndef BENCHMARK_H
-#define BENCHMARK_H
-
-#include <cstddef>
-#include <cstdint>
-#include <string>
-#include <vector>
+#ifndef BENCHMARK_COMPONENT_H
+#define BENCHMARK_COMPONENT_H
 
 #include "sequenceRecord.component.h"
 
+const int kMaxInputSizes = 16;
+const int kTrialsPerSize = 31;
+
 struct TrialResult {
-    std::size_t inputSize;
-    std::string algorithm;  // "iterative" or "recursive"
+    int inputSize;
+    const char* algorithm;
     int trial;
-    std::size_t queryCount;
-    std::size_t successfulQueries;
-    std::size_t unsuccessfulQueries;
-    std::int64_t totalNanoseconds;
+    int queryCount;
+    int successfulQueries;
+    int unsuccessfulQueries;
+    long long totalNanoseconds;
     double nanosecondsPerQuery;
-    std::uint64_t checksum;
+    unsigned long long checksum;
 };
 
 struct SummaryRow {
-    std::size_t inputSize;
+    int inputSize;
     double iterativeMedianNs;
     double recursiveMedianNs;
 };
 
 struct BenchmarkResult {
-    std::vector<TrialResult> trials;
-    std::vector<SummaryRow> summary;
+    TrialResult trials[kMaxInputSizes * kTrialsPerSize * 2];
+    int trialCount = 0;
+    SummaryRow summary[kMaxInputSizes];
+    int summaryCount = 0;
 };
 
-// Runs the experiment on fixed-seed subsets of `records`.
-// Returns false (with a message) if there is no data or the two versions disagree.
-bool runBenchmark(const std::vector<SequenceRecord>& records,
-                  BenchmarkResult& result, std::string& error);
-
-// Writes benchmark_results.csv (medians) and benchmark_raw.csv (every trial).
-bool exportBenchmark(const BenchmarkResult& result, const std::string& folder,
-                     std::string& error);
+bool runBenchmark(SequenceRecord records[], int n, BenchmarkResult& result,
+                  char* error, int errorSize);
+bool exportBenchmark(BenchmarkResult& result, const char* folder,
+                     char* error, int errorSize);
 
 #endif
