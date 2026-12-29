@@ -1,4 +1,4 @@
-#include "binarySearch.components.h"
+#include "binarySearch.component.h"
 
 int lowerBoundIterative(SequenceRecord records[], int n, int target) {
     int left = 0;
