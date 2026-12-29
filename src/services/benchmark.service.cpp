@@ -111,8 +111,8 @@ static bool benchmarkOneSize(SequenceRecord subset[], int m, int queries[],
 
     unsigned long long expected = 0;
     for (int i = 0; i < kQueryCount; i++) {
-        int a = lowerBoundIterative(subset, m, queries[i]);
-        if (a != lowerBoundRecursive(subset, m, queries[i])) {
+        int a = binarySearchIterative(subset, m, queries[i]);
+        if (a != binarySearchRecursive(subset, m, queries[i])) {
             snprintf(error, errorSize, "Iterative and recursive results differ.");
             return false;
         }
@@ -121,8 +121,8 @@ static bool benchmarkOneSize(SequenceRecord subset[], int m, int queries[],
 
     unsigned long long checksum = 0;
     for (int w = 0; w < kWarmUps; w++) {
-        timeBatch(lowerBoundIterative, subset, m, queries, checksum);
-        timeBatch(lowerBoundRecursive, subset, m, queries, checksum);
+        timeBatch(binarySearchIterative, subset, m, queries, checksum);
+        timeBatch(binarySearchRecursive, subset, m, queries, checksum);
     }
 
     double iterativeTimes[kTrialsPerSize];
@@ -130,7 +130,7 @@ static bool benchmarkOneSize(SequenceRecord subset[], int m, int queries[],
     for (int trial = 1; trial <= kTrialsPerSize; trial++) {
         for (int turn = 0; turn < 2; turn++) {
             bool iterative = ((trial % 2 == 1) == (turn == 0));
-            long long ns = timeBatch(iterative ? lowerBoundIterative : lowerBoundRecursive,
+            long long ns = timeBatch(iterative ? binarySearchIterative : binarySearchRecursive,
                                      subset, m, queries, checksum);
             if (checksum != expected) {
                 snprintf(error, errorSize, "Checksum mismatch during timing.");

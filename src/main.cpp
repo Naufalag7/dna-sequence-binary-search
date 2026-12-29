@@ -169,8 +169,8 @@ static void search(SequenceRecord records[], int n, bool recursive, LastSearch& 
         printf("Please type a positive whole number, for example 500.\n");
         return;
     }
-    int index = recursive ? lowerBoundRecursive(records, n, target)
-                          : lowerBoundIterative(records, n, target);
+    int index = recursive ? binarySearchRecursive(records, n, target)
+                          : binarySearchIterative(records, n, target);
     last.first = index;
     last.count = countMatches(records, n, index, target);
 

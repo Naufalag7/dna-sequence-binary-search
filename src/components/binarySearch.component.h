@@ -3,8 +3,8 @@
 
 #include "sequenceRecord.component.h"
 
-int lowerBoundIterative(SequenceRecord records[], int n, int target);
-int lowerBoundRecursive(SequenceRecord records[], int n, int target);
-int countMatches(SequenceRecord records[], int n, int first, int target);
+int binarySearchIterative(SequenceRecord data[], int n, int target);
+int binarySearchRecursive(SequenceRecord data[], int n, int target);
+int countMatches(SequenceRecord data[], int n, int first, int target);
 
 #endif

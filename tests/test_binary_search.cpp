@@ -43,9 +43,9 @@ static void expect(const char* name, const int lengths[], int n,
     SequenceRecord* r = fromLengths(lengths, n);
     char label[160];
     snprintf(label, sizeof(label), "%s (iterative index)", name);
-    check(lowerBoundIterative(r, n, target) == index, label);
+    check(binarySearchIterative(r, n, target) == index, label);
     snprintf(label, sizeof(label), "%s (recursive index)", name);
-    check(lowerBoundRecursive(r, n, target) == index, label);
+    check(binarySearchRecursive(r, n, target) == index, label);
     snprintf(label, sizeof(label), "%s (match count)", name);
     check(countMatches(r, n, index, target) == matches, label);
     freeAll(r, n);
@@ -189,8 +189,8 @@ static void testRealDataset() {
     int matched = 0;
     for (int target = 0; target <= r[n - 1].length + 2; target++) {
         while (truth < n && r[truth].length < target) truth++;
-        if (lowerBoundIterative(r, n, target) != truth) wrong++;
-        if (lowerBoundRecursive(r, n, target) != truth) wrong++;
+        if (binarySearchIterative(r, n, target) != truth) wrong++;
+        if (binarySearchRecursive(r, n, target) != truth) wrong++;
         matched += countMatches(r, n, truth, target);
     }
     check(wrong == 0, "every target 0..max+2 matches the linear scan");
@@ -230,8 +230,8 @@ int main() {
         for (int target = 0; target <= 50; target++) {
             int truth = 0;
             while (truth < n && lengths[truth] < target) truth++;
-            int a = lowerBoundIterative(r, n, target);
-            int b = lowerBoundRecursive(r, n, target);
+            int a = binarySearchIterative(r, n, target);
+            int b = binarySearchRecursive(r, n, target);
             char label[80];
             snprintf(label, sizeof(label), "scan n=%d target=%d", n, target);
             check(a == truth && b == truth, label);
